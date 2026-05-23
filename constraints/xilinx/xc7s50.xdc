@@ -22,18 +22,18 @@ set_property PULLUP true [get_ports scl]
 set_property -dict {PACKAGE_PIN T14 IOSTANDARD LVCMOS33} [get_ports sda]
 set_property PULLUP true [get_ports sda]
 
-# I2C timing constraints for 400kHz operation
-# Input delay constraints (based on I2C specification)
-set_input_delay -clock sys_clk -min 0.0 [get_ports {scl sda}]
-set_input_delay -clock sys_clk -max 10.0 [get_ports {scl sda}]
-
-# Output delay constraints for SDA
-set_output_delay -clock sys_clk -min -2.0 [get_ports sda]
-set_output_delay -clock sys_clk -max 12.0 [get_ports sda]
-
-# Maximum delay constraints for synchronizers
-set_max_delay -from [get_ports scl] -to [get_cells -hier -filter {NAME =~ *scl_sync*}] 10.0
-set_max_delay -from [get_ports sda] -to [get_cells -hier -filter {NAME =~ *sda_sync*}] 10.0
+# I2C SCL/SDA timing
+# SCL and SDA are asynchronous to sys_clk and are double-flop synchronized in
+# RTL (scl_sync/sda_sync, marked ASYNC_REG). They must NOT be constrained with
+# set_input_delay/set_output_delay against sys_clk: I2C has no phase
+# relationship to the FPGA clock, so those would create bogus setup/hold checks
+# (false violations) on a genuinely asynchronous interface.
+#
+# Instead, bound only the routing into the first synchronizer flop so the CDC
+# settling time is preserved. -datapath_only excludes clock-path skew, which is
+# the correct form for an async-to-sync capture path.
+set_max_delay -datapath_only -from [get_ports scl] -to [get_cells -hier -filter {NAME =~ *scl_sync*}] 10.0
+set_max_delay -datapath_only -from [get_ports sda] -to [get_cells -hier -filter {NAME =~ *sda_sync*}] 10.0
 
 # Multicycle path for timeout counter (not timing-critical)
 set_multicycle_path -setup 2 -from [get_cells -hier -filter {NAME =~ *scl_timeout*}] -to [get_cells -hier -filter {NAME =~ *scl_timeout*}]
@@ -42,5 +42,8 @@ set_multicycle_path -hold 1 -from [get_cells -hier -filter {NAME =~ *scl_timeout
 # False path for asynchronous reset counter
 set_false_path -from [get_cells -hier -filter {NAME =~ *reset_counter*}]
 
-# Additional Xilinx-specific optimizations
-set_property CLOCK_DEDICATED_ROUTE FALSE [get_nets scl_IBUF]
+# NOTE: There is intentionally no CLOCK_DEDICATED_ROUTE constraint on scl.
+# SCL is sampled as data through the synchronizer (it does not drive a clock
+# resource), so the previous "set_property CLOCK_DEDICATED_ROUTE FALSE
+# [get_nets scl_IBUF]" was both unnecessary and fragile (the net name does not
+# survive -flatten_hierarchy rebuilt) and has been removed.

@@ -114,9 +114,24 @@ endif
 # Build Targets
 # ============================================================================
 
-.PHONY: all clean program help update-timestamp show-config
+.PHONY: all clean program help update-timestamp show-config sim
 
 all: show-config update-timestamp $(OUTPUT_FILE)
+
+# ============================================================================
+# Simulation (vendor-independent, Icarus Verilog)
+# ============================================================================
+SIM_DIR     = sim
+SIM_TB      = $(SIM_DIR)/tb_i2c_slave.v
+SIM_RTL     = $(RTL_DIR)/version_i2c_slave.v $(RTL_DIR)/version_storage.v
+SIM_OUT     = build/sim/tb_i2c_slave.out
+
+sim:
+	@mkdir -p build/sim
+	@echo "Compiling testbench (Icarus Verilog)..."
+	iverilog -g2012 -I $(INCLUDE_DIR) -o $(SIM_OUT) $(SIM_TB) $(SIM_RTL)
+	@echo "Running simulation..."
+	@vvp $(SIM_OUT)
 
 show-config:
 	@echo "=============================================="
@@ -184,6 +199,7 @@ help:
 	@echo "  all              - Build bitstream (default)"
 	@echo "  clean            - Clean current target build"
 	@echo "  clean-all        - Clean all target builds"
+	@echo "  sim              - Run Icarus Verilog testbench (vendor-independent)"
 	@echo "  program          - Program FPGA device"
 	@echo "  update-timestamp - Update build timestamp"
 	@echo "  show-config      - Display build configuration"

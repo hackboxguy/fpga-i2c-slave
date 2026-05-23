@@ -35,8 +35,11 @@ module version_i2c_slave (
     // High-speed optimizations:
     // 1. Reduced synchronizer stages for lower latency
     // 2. Separate sync for SCL and SDA since SCL is more critical
-    reg [1:0] scl_sync;
-    reg [1:0] sda_sync;
+    // ASYNC_REG keeps each 2-FF synchronizer packed together and excludes it
+    // from optimization/retiming (improves metastability MTBF on Xilinx; the
+    // attribute is harmless/ignored by yosys+nextpnr and Icarus).
+    (* ASYNC_REG = "TRUE" *) reg [1:0] scl_sync;
+    (* ASYNC_REG = "TRUE" *) reg [1:0] sda_sync;
 
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
@@ -105,14 +108,15 @@ module version_i2c_slave (
     parameter WAIT_IDLE = 4'd8;
 
     reg [3:0] state;
-    reg [3:0] next_state;
+    reg [3:0] next_state;  // Used in READ_ACK as a continue flag:
+                           //   READ_DATA = master ACKed (keep reading),
+                           //   WAIT_IDLE = master NACKed (stop).
     reg [3:0] bit_counter;
     reg [7:0] address_byte;
     reg [7:0] data_byte;
     reg [7:0] register_addr;
     reg [7:0] page_addr;
     reg [2:0] write_byte_count;
-    reg is_read;
     reg address_phase;
     reg data_write_phase;
 
@@ -133,7 +137,11 @@ module version_i2c_slave (
         end
     end
     
-    assign sda = sda_drive_reg ? sda_out_reg : 1'bz;
+    // True open-drain: only ever pull SDA low; release (Hi-Z) for a logic high
+    // and let the bus pull-up set the level. This avoids active push-pull drive
+    // on Xilinx (LVCMOS33, no OPENDRAIN attribute) during read data bits, which
+    // could otherwise contend with the bus, and matches I2C electrical behavior.
+    assign sda = (sda_drive_reg && !sda_out_reg) ? 1'b0 : 1'bz;
 
     // Configuration registers
     always @(posedge clk or negedge rst_n) begin
@@ -210,7 +218,6 @@ module version_i2c_slave (
             register_addr <= 8'h00;
             page_addr <= 8'h00;
             write_byte_count <= 3'd0;
-            is_read <= 1'b0;
             address_phase <= 1'b1;
             data_write_phase <= 1'b0;
             sda_out <= 1'b1;
@@ -277,13 +284,8 @@ module version_i2c_slave (
                     if (scl_posedge) begin
                         address_byte <= {address_byte[6:0], sda_clean};
                         bit_counter <= bit_counter + 1'b1;
-                        
-                        if (bit_counter == 4'd7) begin
-                            // Pre-calculate next state for faster response
-                            next_state <= ADDR_ACK;
-                        end
                     end
-                    
+
                     if (bit_counter == 4'd8 && scl_negedge) begin
                         state <= ADDR_ACK;
                         bit_counter <= 4'd0;
@@ -295,8 +297,7 @@ module version_i2c_slave (
                         sda_drive <= 1'b1;
                         sda_out <= 1'b0;  // ACK
                         led <= 1'b1;
-                        is_read <= address_byte[0];
-                        
+
                         if (scl_negedge) begin
                             bit_counter <= 4'd0;
                             if (address_byte[0]) begin
@@ -333,13 +334,8 @@ module version_i2c_slave (
                     if (scl_posedge) begin
                         data_byte <= {data_byte[6:0], sda_clean};
                         bit_counter <= bit_counter + 1'b1;
-                        
-                        if (bit_counter == 4'd7) begin
-                            // Pre-calculate for faster ACK
-                            next_state <= WRITE_ACK;
-                        end
                     end
-                    
+
                     if (bit_counter == 4'd8 && scl_negedge) begin
                         state <= WRITE_ACK;
                         bit_counter <= 4'd0;
@@ -381,7 +377,13 @@ module version_i2c_slave (
                     sda_drive <= 1'b1;
 
                     if (bit_counter == 4'd0) begin
-                        // Load fresh data at start of byte
+                        // Load fresh data at the start of each byte. For page 0,
+                        // current_read_data comes from version_data, a REGISTERED
+                        // BRAM read with 1-cycle latency. This block re-executes
+                        // every clock while bit_counter==0 (many clocks at
+                        // 50MHz/400kHz), so the late value settles well before the
+                        // first SCL rising edge shifts it out. This relies on
+                        // clk >> scl; revisit if that ratio shrinks.
                         data_byte <= current_read_data;
                         sda_out <= current_read_data[7];
                     end else if (scl_negedge && bit_counter < 4'd8) begin
@@ -391,11 +393,6 @@ module version_i2c_slave (
 
                     if (scl_posedge && bit_counter < 4'd8) begin
                         bit_counter <= bit_counter + 1'b1;
-                        
-                        if (bit_counter == 4'd7) begin
-                            // Prepare for ACK phase
-                            next_state <= READ_ACK;
-                        end
                     end
 
                     if (bit_counter == 4'd8 && scl_negedge) begin

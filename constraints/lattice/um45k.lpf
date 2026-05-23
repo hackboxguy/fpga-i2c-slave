@@ -17,23 +17,18 @@ IOBUF PORT "scl" IO_TYPE=LVCMOS33 PULLMODE=UP CLAMP=ON HYSTERESIS=ON;
 LOCATE COMP "sda" SITE "C15";
 IOBUF PORT "sda" IO_TYPE=LVCMOS33 PULLMODE=UP CLAMP=ON HYSTERESIS=ON OPENDRAIN=ON;
 
-# Clock frequency constraint
+# Clock frequency constraint (honored by nextpnr-ecp5 for timing-driven P&R)
 FREQUENCY NET "clk" 50.0 MHz;
 
-# I2C timing constraints for 400kHz operation
-# Setup/hold times based on I2C specification
-INPUT_SETUP PORT "scl" 10.0 ns HOLD 5.0 ns CLKNET "clk";
-INPUT_SETUP PORT "sda" 10.0 ns HOLD 5.0 ns CLKNET "clk";
-
-# Maximum delay constraints for I2C signals
-MAXDELAY FROM PORT "scl" TO CELL "*scl_sync*" 10.0 ns;
-MAXDELAY FROM PORT "sda" TO CELL "*sda_sync*" 10.0 ns;
-
-# Clock to output constraint for SDA
-CLOCK_TO_OUT PORT "sda" 12.0 ns CLKNET "clk";
-
-# Multicycle path for timeout counter (not critical)
-MULTICYCLE FROM CELL "*scl_timeout*" TO CELL "*scl_timeout*" 2 X;
-
-# False path for asynchronous reset
-FALSE_PATH FROM CELL "*reset_counter*" TO CELL "*";
+# I2C SCL/SDA timing
+# These are asynchronous to "clk" and are double-flop synchronized in RTL
+# (scl_sync/sda_sync). Constraining them against "clk" with INPUT_SETUP would
+# model a synchronous relationship that does not exist and create false
+# setup/hold checks. They are therefore intentionally left unconstrained as a
+# clk-relative path; the RTL synchronizer handles the CDC.
+#
+# NOTE: the previous INPUT_SETUP / MAXDELAY / CLOCK_TO_OUT / MULTICYCLE /
+# FALSE_PATH directives below were Lattice Diamond syntax that nextpnr-ecp5 does
+# not implement (it would warn and ignore them), so they have been removed to
+# keep the open-source flow clean. If you build with Diamond instead, restore
+# equivalent constraints there (and prefer treating SCL/SDA as asynchronous).

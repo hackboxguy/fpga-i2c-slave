@@ -37,7 +37,7 @@ module i2c_slave_top (
 
     // Version storage interface
     wire [2:0] version_addr;
-    wire [16:0] version_data;
+    wire [15:0] version_data;
 
     version_storage ver_storage (
         .clk(clk_single_ended),
@@ -54,7 +54,12 @@ module i2c_slave_top (
         .sda(sda),
         .version_addr(version_addr),
         .version_data(version_data),
-        .led(i2c_activity_led)
+        .led(i2c_activity_led),
+        // Configuration registers (page 1) are read/written over I2C only and
+        // are not routed to board pins in this design, so leave them explicitly
+        // unconnected. Wire them up here if a consumer is added.
+        .brightness_value(),
+        .contrast_value()
     );
 
     // LED = heartbeat OR I2C activity (will blink continuously, bright during I2C)
