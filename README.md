@@ -17,9 +17,11 @@ A portable, high-performance I2C slave implementation supporting multiple FPGA v
 ```
 fpga-i2c-slave/
 ├── rtl/                        # Verilog source files
-│   ├── i2c_slave_top.v        # Top-level module
-│   ├── version_i2c_slave.v    # I2C slave core
-│   └── version_storage.v      # Version data storage
+│   ├── i2c_slave_top_singleclk.v  # Top level, single-ended clock (Lattice)
+│   ├── i2c_slave_top_diffclk.v    # Top level, differential clock (Xilinx)
+│   ├── pin_frequency_test.v       # Pin-verification bitstream (1/10/100Hz)
+│   ├── version_i2c_slave.v        # I2C slave core
+│   └── version_storage.v          # Version data lookup (synchronous ROM)
 ├── include/                    # Header files
 │   └── version_config.vh      # Build configuration
 ├── constraints/                # Pin constraints per target
@@ -93,7 +95,7 @@ make TARGET=lattice program
 
 ## I2C Slave Configuration
 
-- **I2C Address:** 0x50 (7-bit)
+- **I2C Address:** 0x3A (7-bit)
 - **Clock Frequency:** 50MHz system clock
 - **I2C Speed:** Up to 400kHz
 
@@ -140,19 +142,19 @@ make TARGET=lattice program
 ### Reading Version Information
 ```bash
 # Read first 16 bytes from page 0
-sudo i2ctransfer -y 1 w1@0x50 0x00 r16
+sudo i2ctransfer -y 1 w1@0x3A 0x00 r16
 ```
 
 ### Writing Configuration
 ```bash
 # Write brightness (0xAA) and contrast (0xBB) to page 1
-sudo i2ctransfer -y 1 w4@0x50 0x01 0x00 0xAA 0xBB
+sudo i2ctransfer -y 1 w4@0x3A 0x01 0x00 0xAA 0xBB
 ```
 
 ### Reading Configuration
 ```bash
 # Read brightness and contrast from page 1
-sudo i2ctransfer -y 1 w2@0x50 0x01 0x00 r2
+sudo i2ctransfer -y 1 w2@0x3A 0x01 0x00 r2
 ```
 
 ## Testing
@@ -195,7 +197,7 @@ make show-config           # Display current configuration
 ### Change I2C Address
 Edit `include/version_config.vh`:
 ```verilog
-`define I2C_SLAVE_ADDRESS 7'h50  // Change to your address
+`define I2C_SLAVE_ADDRESS 7'h3A  // Change to your address
 ```
 
 ### Add More Configuration Registers
@@ -231,7 +233,7 @@ Edit `include/version_config.vh`:
 ### I2C Communication Issues
 - Verify pull-up resistors on SCL/SDA (typically 4.7kΩ)
 - Check I2C bus speed (400kHz maximum)
-- Use `i2cdetect -y 1` to verify device responds at 0x50
+- Use `i2cdetect -y 1` to verify device responds at 0x3A
 
 ## Contributing
 

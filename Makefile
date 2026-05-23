@@ -7,12 +7,14 @@
 # ============================================================================
 TARGET ?= lattice
 PROJECT = i2c_slave
-TOP_MODULE = i2c_slave_top
+# TOP_MODULE is set per target below (each top has a distinct module name).
 
 # Source files (shared across all targets)
 RTL_DIR = rtl
 INCLUDE_DIR = include
-VERILOG_FILES = $(RTL_DIR)/i2c_slave_top.v $(RTL_DIR)/version_storage.v $(RTL_DIR)/version_i2c_slave.v
+# Lattice/yosys flow builds the single-ended-clock top; the Xilinx flow selects
+# i2c_slave_top_diffclk explicitly in scripts/build_xilinx.sh.
+VERILOG_FILES = $(RTL_DIR)/i2c_slave_top_singleclk.v $(RTL_DIR)/version_storage.v $(RTL_DIR)/version_i2c_slave.v
 VERSION_CONFIG = $(INCLUDE_DIR)/version_config.vh
 
 # Build directories
@@ -30,6 +32,7 @@ BUILD_DATE := $(shell date '+%Y-%m-%d %H:%M:%S %Z')
 ifeq ($(TARGET),lattice)
     DEVICE = um-45k
     PACKAGE = CABGA381
+    TOP_MODULE = i2c_slave_top_singleclk
     CONSTRAINT_FILE = constraints/lattice/um45k.lpf
     OUTPUT_FILE = $(BUILD_DIR)/$(PROJECT).bit
 
@@ -50,6 +53,7 @@ endif
 ifeq ($(TARGET),xilinx)
     DEVICE = xc7s50csga324-1
     PART = xc7s50csga324-1
+    TOP_MODULE = i2c_slave_top_diffclk
     CONSTRAINT_FILE = constraints/xilinx/xc7s50.xdc
     OUTPUT_FILE = $(BUILD_DIR)/$(PROJECT).bit
 
@@ -98,6 +102,7 @@ endif
 # ============================================================================
 ifeq ($(TARGET),gowin)
     DEVICE = GW1NR-9
+    TOP_MODULE = i2c_slave_top_singleclk
     CONSTRAINT_FILE = constraints/gowin/placeholder.cst
     OUTPUT_FILE = $(BUILD_DIR)/$(PROJECT).fs
 

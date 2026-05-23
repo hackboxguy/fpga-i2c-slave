@@ -122,14 +122,14 @@ make TARGET=xilinx program
 After programming:
 
 ```bash
-# Detect I2C device at address 0x50
+# Detect I2C device at address 0x3A
 sudo i2cdetect -y 1
 
 # Read version information
-sudo i2ctransfer -y 1 w1@0x50 0x00 r16
+sudo i2ctransfer -y 1 w1@0x3A 0x00 r16
 
 # Test LED (should blink on I2C activity)
-sudo i2ctransfer -y 1 w1@0x50 0x00 r1
+sudo i2ctransfer -y 1 w1@0x3A 0x00 r1
 ```
 
 ## Troubleshooting

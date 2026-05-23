@@ -1,4 +1,4 @@
-// version_storage.v - BRAM-based version information storage
+// version_storage.v - Synchronous version-information lookup (ROM)
 `include "version_config.vh"
 
 module version_storage (
@@ -7,8 +7,10 @@ module version_storage (
     output reg [15:0] data_out  // 16-bit data output
 );
 
-    // Version data using combinational logic (yosys-friendly)
-    // This will be inferred as BRAM by the synthesis tool
+    // 8 x 16-bit constant lookup with a registered output. This is intentionally
+    // small (128 bits of build metadata) and synthesizes to LUTs/constants, not
+    // a block RAM, despite "storage" in the name. If real BRAM is needed later,
+    // model it as an initialized reg array and verify inference per target.
     always @(posedge clk) begin
         case (addr)
             3'd0: data_out <= `VERSION_MAGIC_START;                // Magic start

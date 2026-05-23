@@ -3,11 +3,11 @@
 
 `include "../include/version_config.vh"
 
-module i2c_slave_top (
+module i2c_slave_top_diffclk (
     input clk_p,        // 50MHz differential clock positive (C12)
     input clk_n,        // 50MHz differential clock negative (C11)
     input scl,          // I2C clock input
-    inout sda,          // I2C data (bidirectional)
+    inout sda,          // I2C data (bidirectional, open-drain)
     output led          // LED output - heartbeat + I2C activity
 );
 
@@ -23,9 +23,10 @@ module i2c_slave_top (
         .IB(clk_n)              // Differential negative input (C11)
     );
 
-    // Heartbeat counter (blinks LED at ~1Hz to prove FPGA is alive)
-    reg [25:0] heartbeat_counter;
-    reg heartbeat_led;
+    // Heartbeat counter (toggles LED ~every second to prove the FPGA is alive).
+    // Initialized so RTL sim and init-less flows start from a known state.
+    reg [25:0] heartbeat_counter = 26'd0;
+    reg        heartbeat_led     = 1'b0;
 
     always @(posedge clk_single_ended) begin
         heartbeat_counter <= heartbeat_counter + 1;
@@ -45,13 +46,19 @@ module i2c_slave_top (
         .data_out(version_data)
     );
 
-    // I2C slave interface
+    // I2C slave interface (open-drain SDA split into directional signals; the
+    // inout pad and the open-drain combine are implemented here).
     wire i2c_activity_led;
+    wire sda_o, sda_oe;
+
+    assign sda = (sda_oe && !sda_o) ? 1'b0 : 1'bz;
 
     version_i2c_slave i2c_if (
         .clk(clk_single_ended),
         .scl(scl),
-        .sda(sda),
+        .sda_i(sda),
+        .sda_o(sda_o),
+        .sda_oe(sda_oe),
         .version_addr(version_addr),
         .version_data(version_data),
         .led(i2c_activity_led),

@@ -22,10 +22,10 @@ set rtl_dir "../rtl"
 set include_dir "../include"
 set constraint_dir "../constraints/xilinx"
 
-# NOTE: do not glob rtl/*.v -- i2c_slave_top.v, i2c_slave_top_diffclk.v and
-# pin_frequency_test.v each define a module named "i2c_slave_top", so reading
-# them all would be a duplicate-module error. The Xilinx XDC uses a differential
-# clock (clk_p/clk_n), so build the differential top explicitly.
+# The Xilinx XDC uses a differential clock (clk_p/clk_n), so build the
+# differential top (module i2c_slave_top_diffclk) explicitly. The other top
+# modules (i2c_slave_top_singleclk, pin_frequency_test_top) now have distinct
+# names, but we still read only the files this target needs.
 read_verilog -sv $rtl_dir/i2c_slave_top_diffclk.v
 read_verilog -sv $rtl_dir/version_storage.v
 read_verilog -sv $rtl_dir/version_i2c_slave.v

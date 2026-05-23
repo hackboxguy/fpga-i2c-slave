@@ -4,7 +4,7 @@
 echo "=== FPGA Version Information ==="
 
 # Read all 16 bytes
-VERSION_DATA=$(sudo i2ctransfer -y 1 w1@0x50 0x00 r16)
+VERSION_DATA=$(sudo i2ctransfer -y 1 w1@0x3A 0x00 r16)
 IFS=' ' read -ra BYTES <<< "$VERSION_DATA"
 
 # Convert hex strings to decimal

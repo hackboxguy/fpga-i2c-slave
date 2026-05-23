@@ -1,20 +1,21 @@
-// i2c_slave_top.v - Single-ended clock top level (Lattice ECP5 / generic)
+// i2c_slave_top_singleclk.v - Single-ended clock top level (Lattice ECP5 / generic)
 // Adds an LED heartbeat (~0.5Hz) to prove the FPGA is running, OR'd with
 // I2C bus activity. For the differential-clock (Xilinx) build see
-// i2c_slave_top_diffclk.v.
+// i2c_slave_top_diffclk.v (module i2c_slave_top_diffclk).
 
 `include "../include/version_config.vh"
 
-module i2c_slave_top (
+module i2c_slave_top_singleclk (
     input clk,          // 50MHz clock from board
     input scl,          // I2C clock input
-    inout sda,          // I2C data (bidirectional)
+    inout sda,          // I2C data (bidirectional, open-drain)
     output led          // LED output - heartbeat + I2C activity
 );
 
-    // Heartbeat counter (blinks LED at ~1Hz to prove FPGA is alive)
-    reg [25:0] heartbeat_counter;
-    reg heartbeat_led;
+    // Heartbeat counter (toggles LED ~every second to prove the FPGA is alive).
+    // Initialized so RTL sim and init-less flows start from a known state.
+    reg [25:0] heartbeat_counter = 26'd0;
+    reg        heartbeat_led     = 1'b0;
 
     always @(posedge clk) begin
         heartbeat_counter <= heartbeat_counter + 1;
@@ -25,7 +26,7 @@ module i2c_slave_top (
     end
 
     // Version storage interface
-    wire [2:0] version_addr;
+    wire [2:0]  version_addr;
     wire [15:0] version_data;
 
     version_storage ver_storage (
@@ -34,13 +35,19 @@ module i2c_slave_top (
         .data_out(version_data)
     );
 
-    // I2C slave interface
+    // I2C slave interface (open-drain SDA is split into directional signals;
+    // the inout pad and the open-drain combine are implemented here).
     wire i2c_activity_led;
+    wire sda_o, sda_oe;
+
+    assign sda = (sda_oe && !sda_o) ? 1'b0 : 1'bz;
 
     version_i2c_slave i2c_if (
         .clk(clk),
         .scl(scl),
-        .sda(sda),
+        .sda_i(sda),
+        .sda_o(sda_o),
+        .sda_oe(sda_oe),
         .version_addr(version_addr),
         .version_data(version_data),
         .led(i2c_activity_led),

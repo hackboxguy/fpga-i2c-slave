@@ -3,8 +3,18 @@
 
 module version_i2c_slave (
     input wire clk,
-    inout wire sda,
     input wire scl,
+
+    // Open-drain SDA split into directional signals so the actual inout pad and
+    // the open-drain combine live in the top-level wrapper (cleaner reuse and
+    // explicit vendor IO policy):
+    //   sda_i  - synchronized bus value sampled by the core
+    //   sda_o  - value the core wants on the bus (0 for ACK / read '0' bits)
+    //   sda_oe - asserted when the core is driving the bus this cycle
+    // Top-level wrapper does:  assign sda = (sda_oe && !sda_o) ? 1'b0 : 1'bz;
+    input  wire sda_i,
+    output wire sda_o,
+    output wire sda_oe,
 
     // Version data interface
     output reg [2:0] version_addr,
@@ -47,7 +57,7 @@ module version_i2c_slave (
             sda_sync <= 2'b11;
         end else begin
             scl_sync <= {scl_sync[0], scl};
-            sda_sync <= {sda_sync[0], sda};
+            sda_sync <= {sda_sync[0], sda_i};
         end
     end
 
@@ -137,11 +147,11 @@ module version_i2c_slave (
         end
     end
     
-    // True open-drain: only ever pull SDA low; release (Hi-Z) for a logic high
-    // and let the bus pull-up set the level. This avoids active push-pull drive
-    // on Xilinx (LVCMOS33, no OPENDRAIN attribute) during read data bits, which
-    // could otherwise contend with the bus, and matches I2C electrical behavior.
-    assign sda = (sda_drive_reg && !sda_out_reg) ? 1'b0 : 1'bz;
+    // Drive the directional SDA outputs from the registered control signals.
+    // The open-drain combine (drive low only, release for high) is applied in
+    // the top-level wrapper; see the port comment above.
+    assign sda_o  = sda_out_reg;
+    assign sda_oe = sda_drive_reg;
 
     // Configuration registers
     always @(posedge clk or negedge rst_n) begin
@@ -345,9 +355,19 @@ module version_i2c_slave (
                 WRITE_ACK: begin
                     sda_drive <= 1'b1;
                     sda_out <= 1'b0;  // Always ACK
-                    
+
                     if (scl_negedge) begin
-                        // Process the received byte
+                        // Write-byte protocol (write_byte_count drives the phase):
+                        //   count 0 : 1st byte = register address (page defaults
+                        //             to 0, so a single address byte addresses
+                        //             page 0 for the following read).
+                        //   count 1 : 2nd byte = register; the previous byte is
+                        //             re-interpreted as the page -> two-byte
+                        //             page/register addressing, then data phase.
+                        //   count>=2: data bytes, register auto-increments.
+                        // So data writes require the two-byte page/register form;
+                        // "w2 reg val" writes the register pointer then treats the
+                        // 2nd byte as the register, not as data.
                         if (address_phase && write_byte_count == 3'd0) begin
                             // First address byte
                             register_addr <= data_byte;
@@ -361,9 +381,15 @@ module version_i2c_slave (
                             address_phase <= 1'b0;
                             data_write_phase <= 1'b1;
                         end else if (data_write_phase && !address_phase) begin
-                            // Data write phase - auto-increment after write
+                            // Data write phase - auto-increment register after write.
                             register_addr <= register_addr + 1'b1;
-                            write_byte_count <= write_byte_count + 1'b1;
+                            // Saturate the phase counter at 7. It only needs to
+                            // stay >= 2 so a following repeated-start is classified
+                            // as "data phase"; letting the 3-bit counter wrap to
+                            // 0/1 after a long (>=6 byte) write would misread the
+                            // next byte as an address.
+                            if (write_byte_count != 3'd7)
+                                write_byte_count <= write_byte_count + 1'b1;
                         end
                         
                         // Continue to receive more bytes
